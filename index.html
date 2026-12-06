@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hand Gesture Special</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      background: #090810;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 16px;
+      text-align: center;
+    }
+    h1 { font-size: 1.4rem; margin-bottom: 6px; color: #B88AFF; }
+    p.sub { font-size: 0.9rem; color: #B8B5C5; margin-bottom: 16px; }
+    .container {
+      position: relative;
+      width: 100%;
+      max-width: 800px;
+      aspect-ratio: 16 / 9;
+      background: #111018;
+      border: 2px solid #873BFA;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 0 30px rgba(135, 59, 250, 0.3);
+    }
+    video { display: none; }
+    canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #startOverlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 8, 16, 0.9);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      z-index: 10;
+      padding: 20px;
+    }
+    button#startBtn {
+      background: #873BFA;
+      color: #fff;
+      border: none;
+      padding: 14px 28px;
+      font-size: 1rem;
+      font-weight: bold;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.15s, background 0.2s;
+    }
+    button#startBtn:hover { background: #7138D4; transform: scale(1.04); }
+    button#startBtn:disabled { opacity: 0.6; cursor: wait; }
+    .guide {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 14px;
+      max-width: 800px;
+    }
+    .pill {
+      background: #171322;
+      border: 1px solid #7138D4;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      color: #E2D9F3;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>✨ Special Hand Gesture ✨</h1>
+  <p class="sub">Arahkan tangan ke kamera dan coba 4 pose di bawah ini</p>
+
+  <div class="container">
+    <div id="startOverlay">
+      <p id="statusText" style="font-size: 1.05rem;">Klik tombol di bawah untuk mulai kamera & lagu 🎵</p>
+      <button id="startBtn">Mulai Sekarang</button>
+    </div>
+    <video id="video" playsinline></video>
+    <canvas id="canvas" width="1280" height="720"></canvas>
+  </div>
+
+  <div class="guide">
+    <span class="pill">🖐️ Tangan Terbuka</span>
+    <span class="pill">☝️ Telunjuk Tegak</span>
+    <span class="pill">✊ Tangan Mengepal</span>
+    <span class="pill">🤟 Pose Love</span>
+  </div>
+
+  <audio id="bgm" src="stucklany.mp3" preload="auto"></audio>
+
+  <script>
+    const videoEl = document.getElementById('video');
+    const canvasEl = document.getElementById('canvas');
+    const ctx = canvasEl.getContext('2d');
+    const startBtn = document.getElementById('startBtn');
+    const statusText = document.getElementById('statusText');
+    const overlay = document.getElementById('startOverlay');
+    const bgm = document.getElementById('bgm');
+
+    // BGM menit 1:05 (65 detik) sampai 1:43 (103 detik)
+    const BGM_START = 65.0;
+    const BGM_END = 103.0;
+    bgm.volume = 0.35;
+
+    bgm.addEventListener('timeupdate', () => {
+      if (bgm.currentTime >= BGM_END) {
+        bgm.currentTime = BGM_START;
+        bgm.play().catch(() => {});
+      }
+    });
+
+    function detectGesture(lm) {
+      const thumbTip = lm[4].y, indexTip = lm[8].y, middleTip = lm[12].y, ringTip = lm[16].y, pinkyTip = lm[20].y;
+      const thumbBase = lm[2].y, indexBase = lm[5].y;
+
+      if (thumbTip < thumbBase && indexTip < indexBase && middleTip < indexBase && ringTip < indexBase && pinkyTip < indexBase) {
+        return "Hai bina";
+      }
+      if (indexTip < indexBase && middleTip > indexBase && ringTip > indexBase && pinkyTip > indexBase) {
+        return "I hope you happy!";
+      }
+      if (indexTip > indexBase && middleTip > indexBase && ringTip > indexBase && pinkyTip > indexBase) {
+        return "I made this hand gesture coding for you!";
+      }
+      if (indexTip < indexBase && pinkyTip < indexBase && middleTip > indexBase && ringTip > indexBase) {
+        return "LAVYAWWW";
+      }
+      return null;
+    }
+
+    function drawHeart(cx, cy, scale, color, lineWidth = 3) {
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i <= 100; i++) {
+        const t = (i / 100) * Math.PI * 2;
+        const hx = 16 * Math.pow(Math.sin(t), 3);
+        const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        const x = cx + hx * scale;
+        const y = cy + hy * scale;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawPlanetAnim(t) {
+      const w = canvasEl.width, h = canvasEl.height;
+      const cx = w - 160, cy = 160, r = 42;
+
+      for (let i = 0; i < 14; i++) {
+        const sx = ((i * 97 + t * 25) % (w - 40)) + 20;
+        const sy = ((i * 61 + Math.sin(t * 2 + i) * 18) % (h - 40)) + 20;
+        const rStar = 1.5 + Math.abs(Math.sin(t * 4 + i)) * 2.5;
+        ctx.fillStyle = "rgb(255, 240, 180)";
+        ctx.beginPath(); ctx.arc(sx, sy, rStar, 0, Math.PI * 2); ctx.fill();
+      }
+
+      ctx.strokeStyle = "rgb(255, 190, 110)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(cx, cy, 80, 22, -0.3, Math.PI, Math.PI * 2); ctx.stroke();
+
+      ctx.fillStyle = "rgb(255, 110, 180)";
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgb(255, 210, 240)"; ctx.lineWidth = 2; ctx.stroke();
+
+      ctx.strokeStyle = "rgb(120, 220, 255)"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(cx, cy, 80, 22, -0.3, 0, Math.PI); ctx.stroke();
+    }
+
+    function drawHappyAnim(t) {
+      const w = canvasEl.width;
+      const bounce = Math.sin(t * 7) * 12;
+      const cx = w - 160, cy = 160 + bounce;
+
+      ctx.fillStyle = "rgb(255, 235, 0)";
+      ctx.beginPath(); ctx.arc(cx, cy, 50, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = "#1e1e1e";
+      ctx.beginPath(); ctx.arc(cx - 16, cy - 10, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + 16, cy - 10, 5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.strokeStyle = "#1e1e1e"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy + 5, 24, 0.2, Math.PI - 0.2); ctx.stroke();
+
+      const colors = ["#00ff78", "#ff78ff", "#ffdc00", "#78dcff"];
+      for (let i = 0; i < 10; i++) {
+        const ang = t * 2.2 + i * (Math.PI * 2 / 10);
+        const dist = 75 + Math.sin(t * 5 + i) * 12;
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawHeartAnim(t) {
+      const w = canvasEl.width;
+      const pulse = 1.0 + 0.18 * Math.sin(t * 6);
+      drawHeart(w - 160, 165, 2.8 * pulse, "rgb(255, 90, 80)", 4);
+
+      for (let i = 0; i < 4; i++) {
+        const offsetY = (t * 55 + i * 40) % 110;
+        drawHeart(w - 250 + i * 55, 240 - offsetY, 0.9, "rgb(255, 130, 180)", 2);
+      }
+    }
+
+    function drawLavyawAnim(t) {
+      const w = canvasEl.width;
+      const pulse = 1.0 + 0.2 * Math.sin(t * 7);
+      drawHeart(w - 160, 165, 3.0 * pulse, "rgb(255, 80, 255)", 4);
+
+      ctx.font = "bold 34px 'Segoe UI', sans-serif";
+      ctx.fillStyle = "#000";
+      ctx.fillText("I LOVE YOU", 34, 122);
+      ctx.fillStyle = "rgb(255, 120, 255)";
+      ctx.fillText("I LOVE YOU", 32, 120);
+
+      for (let i = 0; i < 6; i++) {
+        const ang = t * 3 + i * 1.05;
+        const sx = w - 160 + Math.cos(ang) * 75;
+        const sy = 165 + Math.sin(ang) * 75;
+        ctx.fillStyle = "rgb(255, 230, 255)";
+        ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    const gestureColors = {
+      "Hai bina": "#4DA6FF",
+      "I hope you happy!": "#00FF7F",
+      "I made this hand gesture coding for you!": "#FFA500",
+      "LAVYAWWW": "#FF55FF"
+    };
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.7
+    });
+
+    hands.onResults((results) => {
+      const w = canvasEl.width, h = canvasEl.height;
+      ctx.save();
+      ctx.clearRect(0, 0, w, h);
+
+      // Mirror kamera supaya natural seperti cermin
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(results.image, 0, 0, w, h);
+
+      let detectedGesture = null;
+
+      if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+        for (const landmarks of results.multiHandLandmarks) {
+          drawConnectors(ctx, landmarks, HAND_CONNECTIONS, { color: '#B88AFF', lineWidth: 3 });
+          drawLandmarks(ctx, landmarks, { color: '#FFFFFF', lineWidth: 1, radius: 4 });
+          detectedGesture = detectGesture(landmarks);
+        }
+      }
+      ctx.restore();
+
+      if (detectedGesture) {
+        const color = gestureColors[detectedGesture] || "#FFFFFF";
+        ctx.font = "bold 32px 'Segoe UI', sans-serif";
+        ctx.fillStyle = "#000";
+        ctx.fillText(detectedGesture, 34, 72);
+        ctx.fillStyle = color;
+        ctx.fillText(detectedGesture, 32, 70);
+
+        const now = performance.now() / 1000;
+        if (detectedGesture === "Hai bina") drawPlanetAnim(now);
+        else if (detectedGesture === "I hope you happy!") drawHappyAnim(now);
+        else if (detectedGesture === "I made this hand gesture coding for you!") drawHeartAnim(now);
+        else if (detectedGesture === "LAVYAWWW") drawLavyawAnim(now);
+      }
+    });
+
+    startBtn.addEventListener('click', async () => {
+      startBtn.disabled = true;
+      statusText.textContent = "Menyalakan kamera & memuat deteksi tangan...";
+
+      try {
+        bgm.currentTime = BGM_START;
+        await bgm.play();
+      } catch (e) {
+        console.warn("Audio tertahan:", e);
+      }
+
+      try {
+        const camera = new Camera(videoEl, {
+          onFrame: async () => {
+            await hands.send({ image: videoEl });
+          },
+          width: 1280,
+          height: 720
+        });
+        await camera.start();
+        overlay.style.display = 'none';
+      } catch (err) {
+        startBtn.disabled = false;
+        statusText.textContent = "Kamera gagal dibuka. Pastikan izin kamera di browser sudah di-Allow.";
+      }
+    });
+  </script>
+</body>
+</html>
